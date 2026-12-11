@@ -160,3 +160,23 @@ toast and table helpers. The accent is red (`--accent` in
 - `_slips.js`: file, day and drawer lookups for a list of
   slips run in groups of 90 ids (`inChunks`), because D1
   allows at most 100 values per query.
+
+## Dec 11: slips without days, editing days (written by Claude)
+
+- Slips uploaded before the "days covered" change have no
+  rows in `slip_days`. The Overview now counts any slip with
+  no days by its deposit date (or upload date if it has none
+  yet): `COALESCE(MAX(d.day), deposit_at, created_at)` in
+  `overview.js`, with a `LEFT JOIN` so they aren't dropped.
+- The review window has the same day tiles as the upload
+  form (`reviewDaysHtml` / `wireReviewDays` in `slips.js`),
+  so you can add or fix the days on any slip. Approve / Save
+  sends `days`, and the server replaces that slip's rows in
+  `slip_days` (`approve` in `slips/[id].js`). A slip can't be
+  approved with no days.
+- The deposit date box in the review form is now named
+  `depositDay`, so it doesn't clash with the day tiles
+  (`name="day"`).
+- "Use the drawer's ... total" adds up "taken out for
+  deposit" for the days ticked right now. If that's $0 it
+  leaves the amount alone and says so.

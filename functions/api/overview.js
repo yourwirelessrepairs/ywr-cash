@@ -48,8 +48,11 @@ async function saleCounts(env, ids, from, to) {
 async function slipTotals(env, ids, from, to) {
     const { results } = await env.DB.prepare(
         "SELECT s.id, s.store_id, s.status, s.amount, "
-            + "MAX(d.day) AS last_day FROM slips s "
-            + "JOIN slip_days d ON d.slip_id = s.id "
+            + "COALESCE(MAX(d.day), "
+            + "substr(s.deposit_at, 1, 10), "
+            + "substr(s.created_at, 1, 10)) AS last_day "
+            + "FROM slips s "
+            + "LEFT JOIN slip_days d ON d.slip_id = s.id "
             + "WHERE s.store_id IN (" + marksFor(ids) + ") "
             + "AND s.status IN ('pending', 'approved') "
             + "GROUP BY s.id "

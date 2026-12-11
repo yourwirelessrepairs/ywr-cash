@@ -558,3 +558,13 @@
     border-radius: var(--pill);
     background: var(--good);
 }
+
+.day-chips.compact {
+    grid-template-columns:
+        repeat(auto-fill, minmax(100px, 1fr));
+    gap: 6px;
+}
+
+.day-chips.compact .day-chip {
+    padding: 6px 8px;
+}

@@ -28,17 +28,18 @@ function recentFor(storeId) {
     return null;
 }
 
-function coveredDays(storeId) {
+function coveredDays(storeId, exceptId) {
     const map = {};
     for (const slip of state.slips || []) {
         if (slip.storeId !== storeId) continue;
+        if (slip.id === exceptId) continue;
         if (slip.status === "declined") continue;
         slip.days.forEach((day) => { map[day] = true; });
     }
     return map;
 }
 
-function pickList() {
+function pickList(chosen = slipDraft.days) {
     const today = new Date();
     const list = [];
     for (let back = PICK_DAYS - 1; back >= 0; back -= 1) {
@@ -46,14 +47,14 @@ function pickList() {
         date.setDate(today.getDate() - back);
         list.push(localDay(date));
     }
-    const extra = slipDraft.days.filter((day) => {
+    const extra = chosen.filter((day) => {
         return !list.includes(day);
     });
     return [...extra, ...list].sort();
 }
 
-function dayChip(day, info, taken) {
-    const on = slipDraft.days.includes(day);
+function dayChip(day, info, taken, chosen = slipDraft.days) {
+    const on = chosen.includes(day);
     let note = "No drawer data yet";
     if (info) note = formatMoney(info.cash) + " cash";
     if (taken) note = "Already on a slip";
@@ -68,8 +69,7 @@ function dayChip(day, info, taken) {
     `;
 }
 
-function pickedSummary(recent) {
-    const days = slipDraft.days;
+function pickedSummary(recent, days = slipDraft.days) {
     if (!days.length) {
         return `<p class="day-sum muted">
             Tick every day whose cash is in this deposit.
@@ -623,12 +623,71 @@ function previewHtml(slip) {
 
 function suggestHtml(slip) {
     const info = slip.drawer;
-    if (!info || !info.pulled) return "";
+    const saved = info && info.pulled
+        ? centsToText(info.pulled)
+        : "";
     return `<button type="button" class="link-btn"
-        data-suggest="${centsToText(info.pulled)}">
-        Use ${escapeHtml(formatMoney(info.pulled))}
-        from the drawer
+        data-suggest="${saved}">
+        Use the drawer's "taken out for deposit" total
     </button>`;
+}
+
+function reviewDaysHtml(slip, days) {
+    const recent = state.recentDays[slip.storeId] || [];
+    const taken = coveredDays(slip.storeId, slip.id);
+    const chips = pickList(days).map((day) => {
+        const info = recent.find((item) => {
+            return item.day === day;
+        });
+        return dayChip(day, info, taken[day], days);
+    }).join("");
+    return `
+        <div class="field">
+            <span>Days this deposit covers</span>
+            <div class="day-chips compact">${chips}</div>
+            <div data-day-sum>
+                ${pickedSummary(recent, days)}
+            </div>
+            <div class="older-day">
+                <input type="date" data-older
+                    max="${localDay(new Date())}"
+                    aria-label="Older day">
+                <button type="button"
+                    class="btn-quiet btn-small"
+                    data-add-older>
+                    Add an older day
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function wireReviewDays(box, slip, days) {
+    const slot = box.querySelector("[data-review-days]");
+    const draw = () => {
+        slot.innerHTML = reviewDaysHtml(slip, days);
+        slot.querySelectorAll("[name=day]")
+            .forEach((input) => {
+                input.addEventListener("change", () => {
+                    const at = days.indexOf(input.value);
+                    if (at >= 0) days.splice(at, 1);
+                    if (input.checked) days.push(input.value);
+                    days.sort();
+                    draw();
+                });
+            });
+        slot.querySelector("[data-add-older]")
+            .addEventListener("click", () => {
+                const day = slot.querySelector("[data-older]")
+                    .value;
+                if (day && !days.includes(day)) {
+                    days.push(day);
+                    days.sort();
+                }
+                draw();
+            });
+    };
+    draw();
 }
 
 function reviewForm(slip) {
@@ -639,10 +698,11 @@ function reviewForm(slip) {
     const office = slip.backOffice ? " checked" : "";
     return `
         <form id="review-form" class="form">
+            <div data-review-days></div>
             <div class="form-grid">
                 <label class="field">
                     <span>Deposit date</span>
-                    <input type="date" name="day"
+                    <input type="date" name="depositDay"
                         value="${escapeHtml(day)}">
                 </label>
                 <label class="field">
@@ -716,7 +776,11 @@ function reviewFacts(slip) {
     `;
 }
 
-function openReview(slip) {
+async function openReview(slip) {
+    if (!state.recentDays[slip.storeId]) {
+        await loadRecentDays(slip.storeId);
+    }
+    const days = [...slip.days];
     const approved = slip.status === "approved";
     const box = openModal({
         title: "Deposit slip · " + slip.storeName,
@@ -748,16 +812,33 @@ function openReview(slip) {
     });
 
     const form = box.querySelector("#review-form");
+    wireReviewDays(box, slip, days);
     const suggest = form.querySelector("[data-suggest]");
     if (suggest) {
         suggest.addEventListener("click", () => {
-            form.elements.amount.value =
-                suggest.dataset.suggest;
+            const recent = state.recentDays[slip.storeId]
+                || [];
+            const known = recent.filter((item) => {
+                return days.includes(item.day);
+            });
+            const pulled = known.reduce((sum, item) => {
+                return sum + item.pulled;
+            }, 0);
+            const value = known.length
+                ? pulled
+                : readDollars(suggest.dataset.suggest);
+            if (!value || value < 0) {
+                showToast("bad", "The drawer shows nothing "
+                    + "taken out for deposit on those days.",
+                    4000);
+                return;
+            }
+            form.elements.amount.value = centsToText(value);
         });
     }
     form.addEventListener("submit", (event) => {
         event.preventDefault();
-        approveSlip(slip, form, box);
+        approveSlip(slip, form, box, days);
     });
     box.querySelector("[data-decline]")
         .addEventListener("click", () => declineSlip(slip));
@@ -769,9 +850,9 @@ function openReview(slip) {
     }
 }
 
-async function approveSlip(slip, form, box) {
+async function approveSlip(slip, form, box, days) {
     const errors = form.querySelector(".form-errors");
-    const day = form.elements.day.value;
+    const day = form.elements.depositDay.value;
     const time = form.elements.time.value;
     const amount = readDollars(form.elements.amount.value);
 
@@ -780,6 +861,10 @@ async function approveSlip(slip, form, box) {
         problems.push("Add the deposit date and time.");
     }
     if (!amount) problems.push("Add the deposit amount.");
+    if (!days.length) {
+        problems.push("Pick the days this deposit "
+            + "covers.");
+    }
     if (problems.length) {
         errors.innerHTML = errorList(problems);
         return;
@@ -794,6 +879,7 @@ async function approveSlip(slip, form, box) {
                 depositAt: day + "T" + time,
                 amount: amount,
                 backOffice: form.elements.office.checked,
+                days: days,
             },
         });
     });

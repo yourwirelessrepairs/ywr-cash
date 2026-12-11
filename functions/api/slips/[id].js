@@ -8,7 +8,7 @@ import {
     isOwner,
 } from "../_lib.js";
 import { notify, money } from "../_notify.js";
-import { oneSlip } from "../_slips.js";
+import { oneSlip, readDays } from "../_slips.js";
 
 const LIMIT = 100000000;
 
@@ -49,6 +49,13 @@ async function approve(context, slip, body) {
     if (amount === null) {
         problems.push("Add the deposit amount.");
     }
+    const days = Array.isArray(body.days)
+        ? readDays(body.days)
+        : slip.days;
+    if (!days.length) {
+        problems.push("Pick the days this deposit "
+            + "covers.");
+    }
     if (problems.length) return fail(400, problems.join(" "));
 
     const at = now();
@@ -58,23 +65,34 @@ async function approve(context, slip, body) {
         ? slip.backOfficeAt || at
         : null;
 
-    await env.DB.prepare(
-        "UPDATE slips SET status = 'approved', "
-            + "deposit_at = ?, amount = ?, "
-            + "back_office = ?, back_office_at = ?, "
-            + "reason = '', reviewed_name = ?, "
-            + "reviewed_email = ?, reviewed_at = ? "
-            + "WHERE id = ?",
-    ).bind(
-        depositAt,
-        amount,
-        backOffice ? 1 : 0,
-        officeAt,
-        by.name,
-        by.email,
-        at,
-        slip.id,
-    ).run();
+    await env.DB.batch([
+        env.DB.prepare(
+            "UPDATE slips SET status = 'approved', "
+                + "deposit_at = ?, amount = ?, "
+                + "back_office = ?, back_office_at = ?, "
+                + "reason = '', reviewed_name = ?, "
+                + "reviewed_email = ?, reviewed_at = ? "
+                + "WHERE id = ?",
+        ).bind(
+            depositAt,
+            amount,
+            backOffice ? 1 : 0,
+            officeAt,
+            by.name,
+            by.email,
+            at,
+            slip.id,
+        ),
+        env.DB.prepare(
+            "DELETE FROM slip_days WHERE slip_id = ?",
+        ).bind(slip.id),
+        ...days.map((day) => {
+            return env.DB.prepare(
+                "INSERT INTO slip_days (slip_id, day) "
+                    + "VALUES (?, ?)",
+            ).bind(slip.id, day);
+        }),
+    ]);
 
     if (slip.status !== "approved") {
         notify(context, {
