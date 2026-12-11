@@ -166,6 +166,9 @@ export async function onRequestDelete(context) {
             "DELETE FROM slip_files WHERE slip_id = ?",
         ).bind(slip.id),
         env.DB.prepare(
+            "DELETE FROM slip_days WHERE slip_id = ?",
+        ).bind(slip.id),
+        env.DB.prepare(
             "DELETE FROM slips WHERE id = ?",
         ).bind(slip.id),
     ]);

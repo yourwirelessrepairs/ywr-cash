@@ -9,6 +9,10 @@ const state = {
     salesDay: "",
     salesSearch: "",
     slips: null,
+    overview: null,
+    overviewMonth: "",
+    overviewMonths: [],
+    recentDays: {},
     slipStore: "",
     people: null,
     imports: null,
@@ -137,6 +141,36 @@ async function loadSlips() {
     return response;
 }
 
+async function loadOverview() {
+    const month = state.overviewMonth
+        ? "?month=" + state.overviewMonth
+        : "";
+    const response = await api("overview" + month);
+    if (response.ok) {
+        state.overview = response.body.stores;
+        state.overviewMonths = response.body.months;
+        state.overviewMonth = response.body.month;
+        emit("data:loaded");
+    }
+    return response;
+}
+
+async function loadRecentDays(storeId) {
+    if (!storeId) return null;
+    const response = await api(
+        "recent-days?store=" + storeId,
+    );
+    if (response.ok) {
+        state.recentDays[storeId] = response.body.days;
+        emit("data:loaded");
+    }
+    return response;
+}
+
+async function refreshSlips() {
+    await Promise.all([loadSlips(), loadOverview()]);
+}
+
 async function loadPeople() {
     const response = await api("people");
     if (response.ok) {
@@ -158,7 +192,11 @@ async function loadImports() {
 async function loadAll() {
     await loadStores();
     state.loaded = true;
-    const jobs = [loadStoreData(), loadSlips()];
+    const jobs = [
+        loadStoreData(),
+        loadSlips(),
+        loadOverview(),
+    ];
     if (isTeam()) jobs.push(loadPeople(), loadImports());
     await Promise.all(jobs);
 }

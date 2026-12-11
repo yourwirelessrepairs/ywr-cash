@@ -10,6 +10,7 @@ const SETTINGS = {
 };
 
 const PAGES = [
+    { id: "overview", title: "Overview" },
     { id: "drawer", title: "Cash Drawer Recon" },
     { id: "sales", title: "Cash Sales" },
     { id: "slips", title: "Deposit Slips" },
@@ -70,6 +71,8 @@ const SLIP_STATUS = {
     approved: { label: "Approved", tone: "good" },
     declined: { label: "Sent back", tone: "bad" },
 };
+
+const PICK_DAYS = 14;
 
 const SLIP_TABS = [
     { id: "pending", title: "Pending" },

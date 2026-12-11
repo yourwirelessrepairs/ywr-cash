@@ -1,5 +1,135 @@
 let slipFiles = [];
-let slipDraft = { store: "", note: "" };
+let slipDraft = { store: "", note: "", days: [] };
+const dayLoads = new Set();
+
+function localDay(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+}
+
+function draftStoreId() {
+    const stores = openStores();
+    const wanted = slipDraft.store || state.storeId;
+    const found = stores.find((store) => {
+        return store.id === wanted;
+    });
+    return found ? found.id : (stores[0] || {}).id || "";
+}
+
+function recentFor(storeId) {
+    const days = state.recentDays[storeId];
+    if (days) return days;
+    if (!dayLoads.has(storeId)) {
+        dayLoads.add(storeId);
+        loadRecentDays(storeId);
+    }
+    return null;
+}
+
+function coveredDays(storeId) {
+    const map = {};
+    for (const slip of state.slips || []) {
+        if (slip.storeId !== storeId) continue;
+        if (slip.status === "declined") continue;
+        slip.days.forEach((day) => { map[day] = true; });
+    }
+    return map;
+}
+
+function pickList() {
+    const today = new Date();
+    const list = [];
+    for (let back = PICK_DAYS - 1; back >= 0; back -= 1) {
+        const date = new Date(today);
+        date.setDate(today.getDate() - back);
+        list.push(localDay(date));
+    }
+    const extra = slipDraft.days.filter((day) => {
+        return !list.includes(day);
+    });
+    return [...extra, ...list].sort();
+}
+
+function dayChip(day, info, taken) {
+    const on = slipDraft.days.includes(day);
+    let note = "No drawer data yet";
+    if (info) note = formatMoney(info.cash) + " cash";
+    if (taken) note = "Already on a slip";
+    const cls = (on ? " on" : "") + (taken ? " taken" : "");
+    return `
+        <label class="day-chip${cls}">
+            <input type="checkbox" name="day"
+                value="${day}"${on ? " checked" : ""}>
+            <b>${escapeHtml(dayLabel(day))}</b>
+            <small>${escapeHtml(note)}</small>
+        </label>
+    `;
+}
+
+function pickedSummary(recent) {
+    const days = slipDraft.days;
+    if (!days.length) {
+        return `<p class="day-sum muted">
+            Tick every day whose cash is in this deposit.
+        </p>`;
+    }
+    let cash = 0;
+    let pulled = 0;
+    let known = 0;
+    days.forEach((day) => {
+        const info = (recent || []).find((item) => {
+            return item.day === day;
+        });
+        if (!info) return;
+        known += 1;
+        cash += info.cash;
+        pulled += info.pulled;
+    });
+    const missing = days.length - known;
+    return `<p class="day-sum">
+        <b>${plural(days.length, "day")}</b>
+        ${known ? `· cash sales ${escapeHtml(
+            formatMoney(cash),
+        )} · taken out for deposit ${escapeHtml(
+            formatMoney(pulled),
+        )}` : ""}
+        ${missing ? `<span class="muted">
+            · ${plural(missing, "day")} not imported yet
+        </span>` : ""}
+    </p>`;
+}
+
+function daysFieldHtml() {
+    const storeId = draftStoreId();
+    const recent = recentFor(storeId);
+    const taken = coveredDays(storeId);
+    const chips = pickList().map((day) => {
+        const info = (recent || []).find((item) => {
+            return item.day === day;
+        });
+        return dayChip(day, info, taken[day]);
+    }).join("");
+
+    return `
+        <div class="field">
+            <span>Days this deposit covers</span>
+            <div class="day-chips">${chips}</div>
+            ${pickedSummary(recent)}
+            <div class="older-day">
+                <input type="date" data-older
+                    max="${localDay(new Date())}"
+                    aria-label="Older day">
+                <button type="button"
+                    class="btn-quiet btn-small"
+                    data-add-older>
+                    Add an older day
+                </button>
+            </div>
+        </div>
+    `;
+}
 
 function slipWhen(value) {
     if (!value) return "";
@@ -10,6 +140,35 @@ function slipWhen(value) {
     hour = hour % 12 || 12;
     return m + "/" + d + "/" + y + ", " + hour + ":"
         + String(minute).padStart(2, "0") + " " + half;
+}
+
+function shortDay(day) {
+    const [, m, d] = day.split("-").map(Number);
+    return m + "/" + d;
+}
+
+function nextDay(day) {
+    const date = toDate(day);
+    date.setDate(date.getDate() + 1);
+    return localDay(date);
+}
+
+function daysText(days) {
+    if (!days.length) return "—";
+    const runs = [];
+    days.forEach((day) => {
+        const last = runs[runs.length - 1];
+        if (last && nextDay(last.to) === day) {
+            last.to = day;
+        } else {
+            runs.push({ from: day, to: day });
+        }
+    });
+    return runs.map((run) => {
+        return run.from === run.to
+            ? shortDay(run.from)
+            : shortDay(run.from) + "–" + shortDay(run.to);
+    }).join(", ");
 }
 
 function slipBadge(slip) {
@@ -71,6 +230,10 @@ function slipRows(slips) {
                 html: (row) => escapeHtml(row.storeName),
             },
             {
+                label: "Covers",
+                html: (row) => escapeHtml(daysText(row.days)),
+            },
+            {
                 label: "Status",
                 html: (row) => slipBadge(row)
                     + (row.reason
@@ -130,7 +293,7 @@ function uploadPanel() {
             <select name="store" required>
                 ${optionsHtml(
                     stores,
-                    slipDraft.store || state.storeId,
+                    draftStoreId(),
                 )}
             </select>
         </label>`
@@ -159,6 +322,7 @@ function uploadPanel() {
         body: `
             <form id="slip-form" class="form">
                 ${storeField}
+                ${daysFieldHtml()}
                 <label class="dropzone">
                     ${icon("upload")}
                     <span class="dropzone-title">
@@ -287,7 +451,36 @@ function wireUpload(view) {
         slipDraft.note = form.elements.note.value;
     };
     form.elements.note.addEventListener("input", keep);
-    form.elements.store.addEventListener("change", keep);
+    form.elements.store.addEventListener("change", () => {
+        keep();
+        slipDraft.days = [];
+        renderActivePage();
+    });
+
+    form.querySelectorAll("[name=day]").forEach((box) => {
+        box.addEventListener("change", () => {
+            keep();
+            const days = slipDraft.days.filter((day) => {
+                return day !== box.value;
+            });
+            if (box.checked) days.push(box.value);
+            slipDraft.days = days.sort();
+            renderActivePage();
+        });
+    });
+
+    form.querySelector("[data-add-older]")
+        .addEventListener("click", () => {
+            const day = form.querySelector("[data-older]")
+                .value;
+            if (!day) return;
+            keep();
+            if (!slipDraft.days.includes(day)) {
+                slipDraft.days = [...slipDraft.days, day]
+                    .sort();
+            }
+            renderActivePage();
+        });
 
     form.elements.file.addEventListener("change", () => {
         keep();
@@ -317,6 +510,10 @@ function wireUpload(view) {
 
 function slipProblems() {
     const problems = [];
+    if (!slipDraft.days.length) {
+        problems.push("Pick the days this deposit "
+            + "covers.");
+    }
     if (!slipFiles.length) {
         problems.push("Add a photo or PDF of the slip.");
     }
@@ -344,6 +541,9 @@ async function sendSlip(form) {
     const data = new FormData();
     data.append("store", form.elements.store.value);
     data.append("note", form.elements.note.value);
+    slipDraft.days.forEach((day) => {
+        data.append("day", day);
+    });
     slipFiles.forEach((file) => data.append("file", file));
 
     const button = form.querySelector("[type=submit]");
@@ -358,9 +558,9 @@ async function sendSlip(form) {
     }
 
     slipFiles = [];
-    slipDraft = { store: "", note: "" };
+    slipDraft = { store: "", note: "", days: [] };
     showToast("good", "Slip sent for approval.");
-    await loadSlips();
+    await refreshSlips();
 }
 
 function wireSlipList(view) {
@@ -399,7 +599,7 @@ function wireSlipList(view) {
                 if (!response.ok) {
                     showError(response, "Not saved.");
                 }
-                await loadSlips();
+                await refreshSlips();
             });
         });
 }
@@ -419,6 +619,16 @@ function previewHtml(slip) {
             <img src="${href}" alt="Deposit slip">
         </a>`;
     }).join("");
+}
+
+function suggestHtml(slip) {
+    const info = slip.drawer;
+    if (!info || !info.pulled) return "";
+    return `<button type="button" class="link-btn"
+        data-suggest="${centsToText(info.pulled)}">
+        Use ${escapeHtml(formatMoney(info.pulled))}
+        from the drawer
+    </button>`;
 }
 
 function reviewForm(slip) {
@@ -448,6 +658,7 @@ function reviewForm(slip) {
                         value="${escapeHtml(amount)}">
                 </label>
             </div>
+            ${suggestHtml(slip)}
             <label class="check-field">
                 <input type="checkbox" name="office"
                     ${office}>
@@ -455,6 +666,25 @@ function reviewForm(slip) {
             </label>
             <div class="form-errors"></div>
         </form>
+    `;
+}
+
+function drawerFacts(slip) {
+    const info = slip.drawer;
+    if (!info || !info.known) {
+        return `<dt>Drawer</dt>
+            <dd class="muted">Those days aren't
+                imported yet</dd>`;
+    }
+    const missing = slip.days.length - info.known;
+    return `
+        <dt>Cash sales</dt>
+        <dd>${escapeHtml(formatMoney(info.cash))}</dd>
+        <dt>Taken out for deposit</dt>
+        <dd><b>${escapeHtml(formatMoney(info.pulled))}</b>
+            ${missing ? `<span class="muted small">
+                (${plural(missing, "day")} missing)
+            </span>` : ""}</dd>
     `;
 }
 
@@ -477,6 +707,9 @@ function reviewFacts(slip) {
                 ? `<dt>Note</dt>
                     <dd>${escapeHtml(slip.note)}</dd>`
                 : ""}
+            <dt>Covers</dt>
+            <dd>${escapeHtml(daysText(slip.days))}</dd>
+            ${drawerFacts(slip)}
             <dt>Status</dt><dd>${slipBadge(slip)}</dd>
             ${reviewed}
         </dl>
@@ -515,6 +748,13 @@ function openReview(slip) {
     });
 
     const form = box.querySelector("#review-form");
+    const suggest = form.querySelector("[data-suggest]");
+    if (suggest) {
+        suggest.addEventListener("click", () => {
+            form.elements.amount.value =
+                suggest.dataset.suggest;
+        });
+    }
     form.addEventListener("submit", (event) => {
         event.preventDefault();
         approveSlip(slip, form, box);
@@ -568,7 +808,7 @@ async function approveSlip(slip, form, box) {
     showToast("good", slip.status === "approved"
         ? "Slip saved."
         : "Slip approved.");
-    await loadSlips();
+    await refreshSlips();
 }
 
 async function declineSlip(slip) {
@@ -593,7 +833,7 @@ async function declineSlip(slip) {
         return;
     }
     showToast("good", "Slip sent back.");
-    await loadSlips();
+    await refreshSlips();
 }
 
 async function deleteSlip(slip) {
@@ -616,5 +856,5 @@ async function deleteSlip(slip) {
         return;
     }
     showToast("good", "Slip deleted.");
-    await loadSlips();
+    await refreshSlips();
 }

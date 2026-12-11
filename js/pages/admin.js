@@ -308,7 +308,10 @@ function wireStores(view) {
                 state.stores = response.body.stores;
                 settleStore();
                 emit("stores:changed");
-                await loadStoreData();
+                await Promise.all([
+                    loadStoreData(),
+                    loadOverview(),
+                ]);
             });
         });
 }

@@ -9,6 +9,8 @@ const OPEN = [
 const STAFF_OK = [
     /^\/api\/me$/,
     /^\/api\/auth\//,
+    /^\/api\/overview$/,
+    /^\/api\/recent-days$/,
     /^\/api\/drawer$/,
     /^\/api\/txns$/,
     /^\/api\/slips$/,

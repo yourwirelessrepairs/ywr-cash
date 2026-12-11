@@ -410,10 +410,12 @@ async function sendImport(button) {
 
     importDraft = null;
     state.imports = response.body.imports;
+    state.recentDays = {};
+    dayLoads.clear();
     showToast("good", "Imported "
         + plural(draft.stores.length, "store") + ".");
     await loadStores();
-    await loadStoreData();
+    await Promise.all([loadStoreData(), loadOverview()]);
 }
 
 registerAdminView("import", {

@@ -14,8 +14,9 @@ import {
     MAX_FILE_MB,
     SLIP_SELECT,
     toSlip,
-    filesFor,
+    slipExtras,
     oneSlip,
+    readDays,
 } from "../_slips.js";
 
 const STATUSES = ["pending", "approved", "declined"];
@@ -46,13 +47,18 @@ export async function onRequestGet({ env, data, request }) {
     const { results } = await env.DB.prepare(sql)
         .bind(...args)
         .all();
-    const files = await filesFor(
+    const extra = await slipExtras(
         env,
         results.map((row) => row.id),
     );
     return json({
-        slips: results.map((row) => toSlip(row, files)),
+        slips: results.map((row) => toSlip(row, extra)),
     });
+}
+
+function dayText(day) {
+    const [, m, d] = day.split("-").map(Number);
+    return m + "/" + d;
 }
 
 function readFiles(form) {
@@ -102,7 +108,12 @@ export async function onRequestPost(context) {
     }
 
     const files = readFiles(form);
+    const days = readDays(form.getAll("day"));
     const problems = fileProblems(files);
+    if (!days.length) {
+        problems.push("Pick the days this deposit "
+            + "covers.");
+    }
     if (problems.length) return fail(400, problems.join(" "));
 
     const id = newId();
@@ -116,6 +127,12 @@ export async function onRequestPost(context) {
                 + "note, by_name, by_email, created_at) "
                 + "VALUES (?, ?, 'pending', ?, ?, ?, ?)",
         ).bind(id, storeId, note, by.name, by.email, at),
+        ...days.map((day) => {
+            return env.DB.prepare(
+                "INSERT INTO slip_days (slip_id, day) "
+                    + "VALUES (?, ?)",
+            ).bind(id, day);
+        }),
     ];
 
     const keys = [];
@@ -153,7 +170,8 @@ export async function onRequestPost(context) {
         actor: by.email,
         subject: "Deposit slip: " + store.name,
         text: by.name + " uploaded a deposit slip for "
-            + store.name + "."
+            + store.name + ".\n\nCovers: "
+            + days.map(dayText).join(", ")
             + (note ? "\n\nNote: " + note : "")
             + "\n\nOpen it to add the deposit date, time "
             + "and amount and approve it.",

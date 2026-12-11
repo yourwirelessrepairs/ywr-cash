@@ -112,3 +112,51 @@ toast and table helpers. The accent is red (`--accent` in
   `cash_slip_reviewed` (the uploader), site `cash-deposits`.
 - New site icon `cash` in `SITE_ICONS` (`js/config.js` and
   `functions/api/_sites.js`) and `js/ui/icons.js`.
+
+## Dec 11: deposit days and Overview (written by Claude)
+
+### Days a deposit covers
+
+- The upload form now asks which days the deposit is for
+  (`daysFieldHtml` in `slips.js`). It shows the last 14 days
+  (`PICK_DAYS` in `config.js`) as tap-to-pick tiles with each
+  day's cash from the drawer. "Add an older day" adds any
+  earlier date.
+- Days already on another pending or approved slip for that
+  store say "Already on a slip" and are faded, but can still
+  be picked.
+- Under the tiles: how many days are picked, their cash sales
+  and how much was taken out of the drawer for deposit.
+- The days come from `GET /api/recent-days` (last 60 days of
+  `drawer_days` for one store).
+- Saved in the new `slip_days` table
+  (`migrations/0002_slip_days.sql`). The server refuses a slip
+  with no days and ignores dates more than a day ahead.
+- Lists show a **Covers** column ("12/9–12/10"; runs of days
+  are joined). The email to managers lists them too.
+- The review window shows those days' cash sales and "taken
+  out for deposit" (the Deposit After Count rows), plus a
+  "Use $X from the drawer" link that fills in the amount.
+
+### Overview tab (`js/pages/overview.js`)
+
+- First tab for everyone. One row per store you can see, for
+  the picked month: cash sales count, cash sales $ (after
+  refunds, from the drawer), deposited, a progress bar,
+  still to deposit and slips waiting.
+- **Deposited** only counts **approved** slips, using the
+  amount you enter when approving. A slip belongs to the
+  month of the last day it covers.
+- **Still to deposit** = cash sales $ minus deposited.
+- Clicking a store opens its Cash Drawer Recon for that month;
+  clicking "1 slip" opens the pending slips.
+- `GET /api/overview?month=YYYY-MM` builds it from
+  `drawer_days`, `cash_txns` and `slips` + `slip_days`.
+- It reloads after a slip is uploaded, approved, sent back or
+  deleted (`refreshSlips` in `state.js`) and after an import.
+
+### Helper change
+
+- `_slips.js`: file, day and drawer lookups for a list of
+  slips run in groups of 90 ids (`inChunks`), because D1
+  allows at most 100 values per query.
