@@ -1,0 +1,25 @@
+:root {
+    color-scheme: dark;
+
+    --bg: #111315;
+    --surface: #181b1f;
+    --surface-2: #1f2328;
+    --line: #2b3036;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+
+    --accent: #ff6b6b;
+    --on-accent: #2a0b0b;
+    --good: #3ddc97;
+    --bad: #ff8a5c;
+    --warn: #ffd166;
+    --info: #5aa9ff;
+
+    --radius: 10px;
+    --radius-sm: 6px;
+    --pill: 999px;
+
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --speed: 0.2s;
+    --ease: ease;
+}

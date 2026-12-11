@@ -1,0 +1,21 @@
+name = "ywr-cash"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_DOMAIN = "ubreakifix.com"
+OWNER_EMAIL = "c.vandezande@ubreakifix.com"
+OWNER_NAME = "Christopher Vandezande"
+SESSION_DAYS = "30"
+HUB_SITE_ID = "cash-recon"
+HUB_URL = "https://ywr-hub.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ywr-cash"
+database_id = "9d3675ea-8140-48ac-91ef-f96adc22c0f1"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "SLIPS"
+bucket_name = "ywr-cash-slips"

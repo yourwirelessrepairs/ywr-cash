@@ -1,0 +1,114 @@
+# YWR Cash Recon: code notes
+
+## Dec 11: first build (written by Claude)
+
+### Where it came from
+
+The skeleton is copied from ywr-inventory: hub sign-in
+(`functions/api/auth/hub.js`, `_hub.js`), sessions
+(`_lib.js`, cookie `ywr_cash_session`), the router, modal,
+toast and table helpers. The accent is red (`--accent` in
+`css/theme.css`). Styles only this site uses are in
+`css/cash.css`.
+
+### Who sees what
+
+- **Hub access decides who can open the site.** A hub
+  "manager" becomes **team** here, "staff" stays **staff**.
+- **Team and you** see every store and get the Admin tab.
+- **Staff** only see stores ticked for them in Admin, Store
+  access. `myStores` in `_stores.js` is the one place that
+  decides this. Every data endpoint (`drawer.js`, `txns.js`,
+  `slips`, `files`) checks it on the server, so changing the
+  web address won't show another store.
+- `_middleware.js` answers 403 to staff for anything outside
+  `STAFF_OK` (Admin, imports, people, reviewing slips).
+- A staff member with no stores sees "Ask a manager to give
+  you access" instead of data.
+
+### Importing the Excel file (`js/pages/import.js`)
+
+- The browser reads the .xlsx with SheetJS, loaded from
+  cdnjs only when you open the import (`SETTINGS.sheetLib`).
+  The server never sees the file, only the rows as JSON.
+- Each tab is one store. `readDays` finds the `Store:` row
+  for the dates, then reads rows by their label
+  (`SHEET_LABELS` in `config.js`). The count / net / "Ties"
+  rows in the file are formulas, so they are skipped and
+  worked out from the transactions instead.
+- `readTxns` finds the header row that starts `Date`, `Day`
+  and reads until `Total`. Columns are found by header name
+  (`SHEET_COLUMNS`), so their order can change.
+- Dates are Excel day numbers, turned into `YYYY-MM-DD`
+  with UTC math so they never shift a day.
+- Money is stored in cents everywhere.
+- Before importing you see each store's days, transaction
+  count, days off and whether every day ties to sales.
+- `POST /api/imports` (`functions/api/imports/index.js`):
+  stores are matched by tab name and created if new. Drawer
+  days are upserted by store + day. Transactions for that
+  store between the file's first and last day are deleted and
+  re-added, so re-importing a range never doubles anything.
+  Days outside the file are left alone.
+
+### Cash Drawer Recon (`js/pages/drawer.js`)
+
+- Same layout as the Excel top table: rows are
+  `DRAWER_ROWS` in `config.js`, columns are days, plus a
+  Total column for the rows that add up.
+- The store column header stays put when you scroll
+  sideways (`.row-label` is sticky).
+- Difference under $1 is yellow, $1 or more is red
+  (`SMALL_DIFF` = 100 cents).
+- The three check rows come from the server (`txnCount`,
+  `txnNet` in `drawer.js`); "Ties" is Yes when the net of
+  the transactions equals Cash Sales + Cash Refunds.
+- Clicking a day header opens Cash Sales filtered to it.
+
+### Cash Sales (`js/pages/sales.js`)
+
+- The transaction detail for the store and month. Filter by
+  day or search order, WO, invoice, type or amount. The
+  footer totals whatever is showing.
+
+### Deposit Slips (`js/pages/slips.js`)
+
+- Anyone can upload for their stores: store, up to 5 photos
+  or PDFs (10 MB each), optional note. Files go to the R2
+  bucket `ywr-cash-slips` (binding `SLIPS`).
+- On upload the hub emails managers and you
+  (`cash_slip_new`).
+- Review (team): enter deposit date, time and amount, tick
+  "Submitted to back office", then Approve. The employee is
+  emailed (`cash_slip_reviewed`). Saving an approved slip
+  again doesn't email.
+- The deposit date and time are saved exactly as typed
+  (`2026-12-10T15:42`), no time zone change.
+- Back office can also be ticked straight from the Approved
+  list.
+- Send back asks for a reason the employee sees, and emails
+  them.
+- Only you can delete a slip; it removes the photos too.
+- Photos open through `/api/files/<id>`, which checks the
+  viewer can see that store.
+
+### Admin (`js/pages/admin.js`)
+
+- **Store access:** one card per employee with a tick box
+  per store. Each tick saves right away
+  (`PATCH /api/people/<id>`). Employees appear after they
+  first open the site from the hub, or add them by email
+  first to set their stores early. Remove takes away their
+  stores and signs them out; the hub still controls
+  whether they can open the site.
+- **Import data:** see above, plus a list of past imports.
+- **Stores:** hide a store you no longer use. Names come
+  from the file's tab names, so they can't be renamed here
+  (a renamed store wouldn't match the next import).
+
+### Hub changes
+
+- `_notify.js`: `cash_slip_new` (managers) and
+  `cash_slip_reviewed` (the uploader), site `cash-recon`.
+- New site icon `cash` in `SITE_ICONS` (`js/config.js` and
+  `functions/api/_sites.js`) and `js/ui/icons.js`.
