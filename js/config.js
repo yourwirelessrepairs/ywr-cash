@@ -1,7 +1,7 @@
 const SETTINGS = {
     allowedDomain: "ubreakifix.com",
     hubUrl: "https://ywr-hub.pages.dev",
-    hubSiteId: "cash-recon",
+    hubSiteId: "cash-deposits",
     appName: "YWR Cash Recon",
     maxFiles: 5,
     maxFileMb: 10,

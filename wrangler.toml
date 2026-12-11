@@ -7,7 +7,7 @@ ALLOWED_DOMAIN = "ubreakifix.com"
 OWNER_EMAIL = "c.vandezande@ubreakifix.com"
 OWNER_NAME = "Christopher Vandezande"
 SESSION_DAYS = "30"
-HUB_SITE_ID = "cash-recon"
+HUB_SITE_ID = "cash-deposits"
 HUB_URL = "https://ywr-hub.pages.dev"
 
 [[d1_databases]]

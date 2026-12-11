@@ -109,6 +109,6 @@ toast and table helpers. The accent is red (`--accent` in
 ### Hub changes
 
 - `_notify.js`: `cash_slip_new` (managers) and
-  `cash_slip_reviewed` (the uploader), site `cash-recon`.
+  `cash_slip_reviewed` (the uploader), site `cash-deposits`.
 - New site icon `cash` in `SITE_ICONS` (`js/config.js` and
   `functions/api/_sites.js`) and `js/ui/icons.js`.

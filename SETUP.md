@@ -42,8 +42,8 @@ Push the hub first (it has the two new email types and
 the cash icon). Then in the hub, open Manage sites and
 add:
 
-- Name: `Cash Recon` (exactly this; the hub turns the
-  name into the site id `cash-recon`, which this site
+- Name: `Cash Deposits` (exactly this; the hub turns the
+  name into the site id `cash-deposits`, which this site
   checks on every sign-in)
 - URL: `https://ywr-cash.pages.dev`
 - Color `#ff6b6b` (red) and the cash icon
